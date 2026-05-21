@@ -1,0 +1,20 @@
+# Build artifacts
+compression-service/build/
+compression-service/*.exe
+compression-service/*.dll
+compression-service/*.zip
+*.obj
+*.o
+
+# Frontend
+frontend/node_modules/
+frontend/.next/
+
+# Vendor binaries
+compression-service/vendor/**/*.dll
+compression-service/vendor/**/*.lib
+compression-service/vendor/**/*.exe
+compression-service/vendor/**/*.a
+
+# Claude settings
+.claude/settings.local.json
