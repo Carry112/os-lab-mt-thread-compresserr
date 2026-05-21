@@ -12,7 +12,7 @@
 
 class ThreadPool {
 public:
-    explicit ThreadPool(size_t threads = std::thread::hardware_concurrency()) 
+    explicit ThreadPool(size_t threads = std::thread::hardware_concurrency())
         : stop_(false), active_tasks_(0) {
         if (threads == 0) threads = 1;
         workers_.reserve(threads);
@@ -32,12 +32,16 @@ public:
         }
     }
 
-    template<typename F, typename... Args>
-    auto enqueue(F&& f, Args&&... args) -> std::future<std::invoke_result_t<F, Args...>> {
-        using return_type = std::invoke_result_t<F, Args...>;
-        auto task = std::make_shared<std::packaged_task<return_type()>>(
-            std::bind(std::forward<F>(f), std::forward<Args>(args)...)
-        );
+    // Non-copyable, non-movable (owns live threads and a mutex)
+    ThreadPool(const ThreadPool&)            = delete;
+    ThreadPool& operator=(const ThreadPool&) = delete;
+    ThreadPool(ThreadPool&&)                 = delete;
+    ThreadPool& operator=(ThreadPool&&)      = delete;
+
+    template<typename F>
+    auto enqueue(F&& f) -> std::future<std::invoke_result_t<F>> {
+        using return_type = std::invoke_result_t<F>;
+        auto task = std::make_shared<std::packaged_task<return_type()>>(std::forward<F>(f));
         std::future<return_type> res = task->get_future();
         {
             std::unique_lock<std::mutex> lock(queue_mutex_);
@@ -57,6 +61,7 @@ public:
     }
 
     size_t thread_count() const { return workers_.size(); }
+
     size_t pending_tasks() const {
         std::unique_lock<std::mutex> lock(queue_mutex_);
         return tasks_.size();

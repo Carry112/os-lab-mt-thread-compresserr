@@ -22,7 +22,7 @@ static constexpr uint32_t BLOCK_MAGIC           = 0x4346544Du; // 'MTFC'
 
 // zstd compression level: 1=fastest, 22=max ratio. 19 is the sweet spot
 // between ratio and speed; bump to 22 if you want maximum compression.
-static int COMPRESSION_LEVEL = 19;
+static constexpr int COMPRESSION_LEVEL = 19;
 
 // Window log for long-distance matching (2^27 = 128 MB).
 // Lets zstd find duplicate patterns across very large blocks.
