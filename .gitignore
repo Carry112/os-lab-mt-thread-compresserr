@@ -1,20 +1,19 @@
 # Build artifacts
-compression-service/build/
-compression-service/*.exe
-compression-service/*.dll
-compression-service/*.zip
-*.obj
-*.o
+backend/build/
+backend/*.exe
+backend/*.dll
+backend/*.zip
 
 # Frontend
 frontend/node_modules/
 frontend/.next/
+frontend/next-env.d.ts
 
 # Vendor binaries
-compression-service/vendor/**/*.dll
-compression-service/vendor/**/*.lib
-compression-service/vendor/**/*.exe
-compression-service/vendor/**/*.a
+backend/vendor/**/*.dll
+backend/vendor/**/*.lib
+backend/vendor/**/*.exe
+backend/vendor/**/*.a
 
 # Claude settings
-.claude/settings.local.json
+.claude/
