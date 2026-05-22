@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
     cppResponse = await fetch(`${CPP_SERVICE}${endpoint}`, {
       method: 'POST',
       body: bodyBuffer,
-      headers: { 'Content-Type': 'application/octet-stream' },
+      headers: { 'Content-Type': 'application/octet-stream', 'X-Filename': filename },
       signal: AbortSignal.timeout(55_000),
     })
   } catch (err) {
@@ -57,7 +57,6 @@ export async function POST(request: NextRequest) {
   }
 
   // Build download filename
-  const ext = operation === 'compress' ? '.mtfc' : filename.replace(/\.mtfc$/, '') || 'decompressed'
   responseHeaders['Content-Disposition'] = `attachment; filename="${
     operation === 'compress' ? filename + '.mtfc' : filename.replace(/\.mtfc$/, '')
   }"`

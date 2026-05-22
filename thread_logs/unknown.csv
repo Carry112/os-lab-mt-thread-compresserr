@@ -1,0 +1,2 @@
+timestamp,operation,threads_used,blocks,original_size_bytes,result_size_bytes,ratio_pct,time_ms
+2026-05-22 22:38:26,compress,8,3,8457412,697808,91.75,220.71

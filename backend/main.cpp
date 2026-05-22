@@ -26,6 +26,8 @@
 
 #include <iostream>
 #include <sstream>
+#include <fstream>
+#include <filesystem>
 #include <string>
 #include <vector>
 #include <map>
@@ -57,6 +59,69 @@ static void log(const std::string& msg) {
     std::unique_lock<std::mutex> lk(log_mutex);
     std::cout << "[" << std::put_time(&tm_buf, "%H:%M:%S") << "] " << msg << "\n";
     std::cout.flush();
+}
+
+// ---- Thread-usage CSV logging -------------------------------
+struct FileStats;  // forward declaration for write_thread_log
+
+static std::filesystem::path g_log_dir;
+
+static void write_thread_log(const std::string& upload_filename,
+                              const std::string& operation,
+                              size_t original_size,
+                              size_t result_size,
+                              double ratio,
+                              double time_ms,
+                              int threads_used,
+                              int blocks)
+{
+    namespace fs = std::filesystem;
+
+    // Strip any path from the filename and replace unsafe chars
+    std::string safe = upload_filename;
+    {
+        auto slash = safe.find_last_of("/\\");
+        if (slash != std::string::npos) safe = safe.substr(slash + 1);
+    }
+    for (char& c : safe)
+        if (c == ':' || c == '*' || c == '?' || c == '"' ||
+            c == '<' || c == '>' || c == '|') c = '_';
+    if (safe.empty()) safe = "unknown";
+
+    fs::path log_dir = g_log_dir;
+    std::error_code ec;
+    fs::create_directories(log_dir, ec);
+    if (ec) { log("thread_logs dir error: " + ec.message()); return; }
+
+    fs::path csv_path = log_dir / (safe + ".csv");
+    bool write_header = !fs::exists(csv_path);
+
+    std::ofstream f(csv_path, std::ios::app);
+    if (!f) return;
+
+    if (write_header)
+        f << "timestamp,operation,threads_used,blocks,"
+             "original_size_bytes,result_size_bytes,ratio_pct,time_ms\n";
+
+    auto now = std::chrono::system_clock::now();
+    auto t   = std::chrono::system_clock::to_time_t(now);
+    struct tm tm_buf{};
+#ifdef _WIN32
+    localtime_s(&tm_buf, &t);
+#else
+    localtime_r(&t, &tm_buf);
+#endif
+    char ts[32];
+    std::strftime(ts, sizeof(ts), "%Y-%m-%d %H:%M:%S", &tm_buf);
+
+    f << ts            << ","
+      << operation     << ","
+      << threads_used  << ","
+      << blocks        << ","
+      << original_size << ","
+      << result_size   << ","
+      << std::fixed << std::setprecision(2) << ratio    << ","
+      << std::fixed << std::setprecision(2) << time_ms  << "\n";
 }
 
 // ---- HTTP helpers -------------------------------------------
@@ -357,6 +422,9 @@ static void handle_client(sock_t client, ThreadPool& pool) {
                 res.headers["X-Blocks"]          = std::to_string(stats.blocks);
                 res.headers["Access-Control-Expose-Headers"] =
                     "X-Original-Size,X-Compressed-Size,X-Ratio,X-Time-Ms,X-Threads,X-Blocks";
+                std::string fname = req.headers.count("x-filename") ? req.headers.at("x-filename") : "unknown";
+                write_thread_log(fname, "compress", stats.original_size, stats.compressed_size,
+                                 stats.ratio, stats.time_ms, stats.threads_used, stats.blocks);
             } catch (const std::exception& e) {
                 res.code = 500; res.status = "Internal Server Error";
                 res.set_json("{\"error\":\"" + json_escape(e.what()) + "\"}");
@@ -376,6 +444,9 @@ static void handle_client(sock_t client, ThreadPool& pool) {
                 res.headers["X-Time-Ms"] = std::to_string(static_cast<int>(stats.time_ms));
                 res.headers["X-Threads"] = std::to_string(stats.threads_used);
                 res.headers["Access-Control-Expose-Headers"] = "X-Time-Ms,X-Threads";
+                std::string fname = req.headers.count("x-filename") ? req.headers.at("x-filename") : "unknown";
+                write_thread_log(fname, "decompress", stats.original_size, stats.compressed_size,
+                                 0.0, stats.time_ms, stats.threads_used, stats.blocks);
             } catch (const std::exception& e) {
                 res.code = 500; res.status = "Internal Server Error";
                 res.set_json("{\"error\":\"" + json_escape(e.what()) + "\"}");
@@ -393,6 +464,15 @@ static void handle_client(sock_t client, ThreadPool& pool) {
 
 // ---- Main ---------------------------------------------------
 int main(int argc, char* argv[]) {
+    // Set log dir to <project_root>/thread_logs, anchored to exe location
+    {
+        namespace fs = std::filesystem;
+        std::error_code ec;
+        fs::path exe_dir = fs::canonical(fs::path(argv[0]), ec).parent_path();
+        if (ec) exe_dir = fs::path(argv[0]).parent_path();
+        g_log_dir = exe_dir.parent_path() / "thread_logs";
+    }
+
     uint16_t port   = 9000;
     int      threads = static_cast<int>(std::thread::hardware_concurrency());
     if (threads < 2) threads = 2;
@@ -414,6 +494,7 @@ int main(int argc, char* argv[]) {
 
     ThreadPool pool(static_cast<size_t>(threads));
     log("Thread pool: " + std::to_string(threads) + " workers");
+    log("Thread logs: " + g_log_dir.string());
 
     sock_t server = socket(AF_INET, SOCK_STREAM, 0);
     if (server == SOCK_INVALID) { std::cerr << "socket() failed\n"; return 1; }
